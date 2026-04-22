@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video Caption Demo · Open-Source Viewer</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, 'Segoe UI', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  padding: 16px;
+  color: #333;
+}
+
+.app {
+  max-width: 1900px;
+  margin: 0 auto;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px rgba(0,0,0,0.25);
+  overflow: hidden;
+  height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Top Bar ── */
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e8eaf0;
+  background: #fff;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.app-title {
+  font-size: 17px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+.top-sep { width: 1px; height: 24px; background: #e8eaf0; flex-shrink: 0; }
+
+.cur-record-info {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #888;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cur-record-info strong { color: #333; font-weight: 600; }
+
+.top-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.btn {
+  padding: 7px 16px;
+  border: none;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.btn:active { transform: scale(0.97); }
+
+.btn-primary {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff;
+}
+.btn-primary:hover { box-shadow: 0 3px 12px rgba(102,126,234,0.35); }
+
+.btn-ghost { background: transparent; color: #667eea; }
+.btn-ghost:hover { background: #f0f3ff; }
+
+.btn-outline {
+  background: #fff;
+  color: #667eea;
+  border: 1.5px solid #667eea;
+}
+.btn-outline:hover { background: #f0f3ff; }
+.btn-outline:disabled { opacity: 0.4; cursor: default; }
+
+.btn-toggle {
+  background: #f0f3ff;
+  color: #667eea;
+  border: 1.5px solid #dde0ff;
+}
+.btn-toggle:hover { background: #e4e9ff; }
+.btn-toggle.active {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff;
+  border-color: #667eea;
+}
+
+.btn-danger {
+  background: #ff4757;
+  color: #fff;
+  padding: 5px 12px;
+  font-size: 11px;
+}
+
+/* ── Data Panel (collapsible) ── */
+.data-panel {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  border-bottom: 1px solid transparent;
+  flex-shrink: 0;
+  background: #f8f9fc;
+}
+
+.data-panel.open {
+  max-height: 420px;
+  border-bottom-color: #e8eaf0;
+}
+
+.data-inner {
+  padding: 16px 20px;
+  display: flex;
+  gap: 16px;
+  height: 100%;
+}
+
+/* Source (demo) col */
+.dp-upload {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.demo-zone {
+  border: 2px solid #c5cae9;
+  border-radius: 10px;
+  padding: 14px 14px;
+  background: linear-gradient(135deg, #f5f7ff, #fef5ff);
+  position: relative;
+}
+
+.demo-zone.loaded {
+  border-color: #27ae60;
+  background: linear-gradient(135deg, #f0fff5, #f5fff9);
+}
+
+.demo-zone.error {
+  border-color: #e74c3c;
+  background: #fff5f5;
+}
+
+.demo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.demo-icon { font-size: 20px; }
+
+.demo-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #667eea;
+}
+
+.demo-zone.loaded .demo-title { color: #27ae60; }
+.demo-zone.error .demo-title { color: #e74c3c; }
+
+.demo-desc {
+  font-size: 11px;
+  color: #888;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.demo-desc code {
+  background: #eef1ff;
+  color: #667eea;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+}
+
+.upload-zone {
+  border: 2px dashed #c5cae9;
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s;
+  background: #fff;
+}
+
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: #667eea;
+  background: #eef1ff;
+}
+
+.upload-zone.has-file { padding: 10px 12px; border-style: solid; }
+
+.upload-icon { font-size: 16px; margin-bottom: 2px; display: inline-block; margin-right: 4px; }
+.upload-text { font-size: 11px; color: #667eea; font-weight: 500; display: inline; }
+.upload-hint { font-size: 10px; color: #aaa; margin-top: 2px; }
+.upload-zone.has-file .upload-hint { display: none; }
+
+#fileInput { display: none; }
+
+.config-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.config-label { font-size: 11px; font-weight: 600; color: #666; white-space: nowrap; }
+
+.config-input {
+  width: 64px;
+  padding: 5px 8px;
+  border: 1.5px solid #dde0ea;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  text-align: center;
+  color: #333;
+}
+
+.config-input:focus { outline: none; border-color: #667eea; }
+
+.config-info { font-size: 11px; color: #999; }
+
+.btn-load {
+  padding: 8px 0;
+  width: 100%;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+
+.btn-load:hover { box-shadow: 0 3px 12px rgba(102,126,234,0.35); }
+.btn-load:disabled { opacity: 0.4; cursor: default; }
+
+/* Record list col */
+.dp-records {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dp-records-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dp-stats { font-size: 12px; color: #667eea; font-weight: 600; white-space: nowrap; }
+
+.dp-page-btns { display: flex; gap: 4px; }
+
+.page-btn {
+  background: #fff;
+  border: 1.5px solid #dde0ea;
+  color: #667eea;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-btn:hover { background: #f0f3ff; border-color: #667eea; }
+.page-btn:disabled { opacity: 0.3; cursor: default; }
+
+.search-input {
+  width: 100%;
+  padding: 7px 12px;
+  border: 1.5px solid #dde0ea;
+  border-radius: 7px;
+  font-size: 12px;
+  font-family: inherit;
+  color: #333;
+}
+
+.search-input:focus { outline: none; border-color: #667eea; }
+
+.record-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-content: flex-start;
+}
+
+.rec-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: all 0.2s;
+  max-width: 280px;
+}
+
+.rec-chip:hover { background: #eef1ff; border-color: #dde0ea; }
+.rec-chip.active { background: #667eea; border-color: #667eea; color: #fff; }
+
+.rec-num {
+  font-size: 10px;
+  font-weight: 700;
+  color: #667eea;
+  background: #f0f1f5;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rec-chip.active .rec-num { background: rgba(255,255,255,0.25); color: #fff; }
+
+.rec-name {
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-empty { text-align: center; padding: 30px; color: #ccc; font-size: 12px; width: 100%; }
+
+/* ── Main Two-Panel ── */
+.main-panels {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Left: Video + Timeline */
+.panel-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #e8eaf0;
+  overflow: hidden;
+}
+
+.panel-left-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px;
+}
+
+.video-area video {
+  width: 100%;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  background: #000;
+  display: block;
+}
+
+.video-error {
+  padding: 16px;
+  text-align: center;
+  background: #fff8f8;
+  border: 1px solid #fdd;
+  border-radius: 10px;
+  color: #c0392b;
+  font-size: 13px;
+  margin-top: 8px;
+  display: none;
+}
+
+.video-placeholder {
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #f0f1f5;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #bbb;
+  font-size: 14px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.video-placeholder-icon { font-size: 40px; opacity: 0.5; }
+
+/* Timeline */
+.timeline-box {
+  margin-top: 16px;
+  padding: 14px;
+  background: #f8f9fc;
+  border-radius: 12px;
+  border: 1px solid #e8eaf0;
+  display: none;
+}
+
+.timeline-box.visible { display: block; }
+
+.tl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.tl-title { font-size: 12px; font-weight: 700; color: #667eea; text-transform: uppercase; letter-spacing: 0.5px; }
+.tl-time { font-size: 12px; color: #888; font-variant-numeric: tabular-nums; }
+.tl-time .cur { color: #333; font-weight: 600; }
+
+.timeline {
+  position: relative;
+  height: 48px;
+  background: linear-gradient(to right, #e8eaf0, #f0f1f5);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.tl-seg {
+  position: absolute;
+  height: 100%;
+  opacity: 0.5;
+  border-right: 1.5px solid #fff;
+  transition: opacity 0.2s;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.tl-seg:hover { opacity: 0.8; }
+.tl-seg.active { opacity: 1; box-shadow: 0 0 14px rgba(102,126,234,0.5); }
+
+.tl-pointer {
+  position: absolute;
+  width: 3px;
+  height: 100%;
+  background: #ff4757;
+  top: 0; left: 0;
+  pointer-events: none;
+  box-shadow: 0 0 8px rgba(255,71,87,0.7);
+  z-index: 5;
+}
+
+.tl-pointer::before {
+  content: '';
+  position: absolute;
+  top: -5px; left: -4px;
+  border-left: 5.5px solid transparent;
+  border-right: 5.5px solid transparent;
+  border-top: 8px solid #ff4757;
+}
+
+.tl-legends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tl-leg {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #666;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.tl-leg:hover { background: #e8eaf0; }
+.tl-leg.active { background: #eef1ff; color: #667eea; font-weight: 600; }
+
+.tl-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+/* Right: Caption */
+.panel-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f8f9fc;
+  overflow: hidden;
+}
+
+.panel-right-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px;
+}
+
+.right-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #667eea;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2.5px solid #667eea;
+}
+
+/* Global Card */
+.global-card {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff;
+  padding: 18px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  display: none;
+}
+
+.global-card.visible { display: block; }
+.global-card h3 { font-size: 15px; margin-bottom: 8px; }
+.global-card p { line-height: 1.75; margin: 5px 0; font-size: 13px; }
+
+.agent-tag {
+  display: inline-block;
+  background: rgba(255,255,255,0.2);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* Segment Items */
+.seg-item {
+  background: #fff;
+  border: 2px solid #e8eaf0;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  transition: all 0.3s;
+  scroll-margin-top: 16px;
+}
+
+.seg-item:hover { border-color: #c5cae9; }
+
+.seg-item.active {
+  border-color: #667eea;
+  box-shadow: 0 0 20px rgba(102,126,234,0.18);
+  transform: scale(1.01);
+  background: linear-gradient(to right, #f5f7ff, #fef5ff);
+}
+
+.seg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #f0f1f5;
+}
+
+.seg-id { font-size: 15px; font-weight: 700; }
+
+.seg-time-badge {
+  font-size: 12px;
+  color: #666;
+  background: #f0f1f5;
+  padding: 3px 10px;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg-action {
+  display: inline-block;
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.seg-caption-box {
+  background: #f8f9fc;
+  padding: 12px 14px;
+  border-radius: 8px;
+  line-height: 1.85;
+}
+
+.seg-caption-box p { margin: 6px 0; font-size: 13px; color: #444; }
+.seg-caption-box strong { color: #667eea; font-weight: 600; }
+
+.empty-right {
+  text-align: center;
+  padding: 60px 20px;
+  color: #ccc;
+}
+
+.empty-right-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
+.empty-right-text { font-size: 15px; color: #aaa; }
+
+/* Toast */
+.toast-wrap {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast-msg {
+  padding: 10px 24px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  animation: toastIn 0.3s ease;
+  pointer-events: auto;
+}
+
+.toast-msg.success { background: #27ae60; }
+.toast-msg.error { background: #e74c3c; }
+.toast-msg.info { background: #667eea; }
+
+@keyframes toastIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+
+/* Loading */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255,255,255,0.8);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loading-overlay.visible { display: flex; }
+
+.spinner { width: 40px; height: 40px; border: 4px solid #e8eaf0; border-top-color: #667eea; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 14px; color: #667eea; font-weight: 500; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 4px; }
+
+@media (max-width: 900px) {
+  body { padding: 8px; }
+  .app { height: auto; max-height: none; }
+  .main-panels { flex-direction: column; }
+  .panel-left { border-right: none; border-bottom: 1px solid #e8eaf0; max-height: 50vh; }
+  .data-inner { flex-direction: column; }
+  .dp-upload { width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ── Top Bar ── -->
+  <div class="top-bar">
+    <div class="app-title">Video Caption Demo</div>
+    <div class="top-sep"></div>
+    <div class="cur-record-info" id="curRecordInfo">Loading demo data...</div>
+    <div class="top-actions">
+      <button class="btn btn-outline" id="btnPrev" disabled>&#x25C0; Prev</button>
+      <button class="btn btn-outline" id="btnNext" disabled>Next &#x25B6;</button>
+      <button class="btn btn-toggle active" id="btnToggleData">&#x1F4CA; Dashboard</button>
+    </div>
+  </div>
+
+  <!-- ── Collapsible Data Panel ── -->
+  <div class="data-panel open" id="dataPanel">
+    <div class="data-inner">
+      <!-- Left: Demo Info + Config -->
+      <div class="dp-upload">
+        <div class="demo-zone" id="demoZone">
+          <div class="demo-head">
+            <div class="demo-icon">&#x1F3AC;</div>
+            <div class="demo-title" id="demoTitle">Demo Dataset</div>
+          </div>
+          <div class="demo-desc" id="demoDesc">
+            Loading from <code id="demoPath">data/demo.csv</code> ...
+          </div>
+        </div>
+        <input type="file" id="fileInput" accept=".csv,.tsv,.txt">
+        <div class="upload-zone" id="uploadZone" title="Optional: load your own CSV">
+          <span class="upload-icon">&#x1F4C1;</span>
+          <span class="upload-text">Use custom CSV (optional)</span>
+        </div>
+
+        <div class="config-row">
+          <span class="config-label">Start from</span>
+          <input class="config-input" type="number" id="startRow" value="1" min="1">
+          <span class="config-label">line count</span>
+          <input class="config-input" type="number" id="batchSize" value="200" min="1" max="500">
+        </div>
+        <div class="config-info" id="configInfo">-</div>
+        <button class="btn-load" id="btnLoad" disabled>Load Data</button>
+      </div>
+
+      <!-- Right: Record list -->
+      <div class="dp-records">
+        <div class="dp-records-header">
+          <span class="dp-stats" id="dpStats">-</span>
+          <div class="dp-page-btns">
+            <button class="page-btn" id="btnPrevPage" disabled>&#x25C0;</button>
+            <button class="page-btn" id="btnNextPage" disabled>&#x25B6;</button>
+          </div>
+        </div>
+        <input class="search-input" id="searchInput" placeholder="&#x1F50D; search video_url / caption...">
+        <div class="record-scroll" id="recordScroll">
+          <div class="dp-empty">Loading demo records...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Main Two-Panel Layout ── -->
+  <div class="main-panels">
+    <!-- Left: Video + Timeline -->
+    <div class="panel-left">
+      <div class="panel-left-scroll" id="leftScroll">
+        <div class="video-area" id="videoArea">
+          <div class="video-placeholder" id="videoPlaceholder">
+            <div class="video-placeholder-icon">&#x1F3AC;</div>
+            <div>Select a record to play the video</div>
+          </div>
+          <video id="videoPlayer" controls playsinline preload="metadata" style="display:none"></video>
+          <div class="video-error" id="videoError">Video failed to load. Please check if the URL is accessible.</div>
+        </div>
+
+        <div class="timeline-box" id="timelineBox">
+          <div class="tl-header">
+            <span class="tl-title">Timeline</span>
+            <span class="tl-time"><span class="cur" id="curTime">0:00.0</span> / <span id="durTime">0:00.0</span></span>
+          </div>
+          <div class="timeline" id="timeline">
+            <div class="tl-pointer" id="tlPointer"></div>
+          </div>
+          <div class="tl-legends" id="tlLegends"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Caption Content -->
+    <div class="panel-right">
+      <div class="panel-right-scroll" id="rightScroll">
+        <div class="right-title" id="rightTitle">&#x1F4C4; Caption</div>
+
+        <div class="global-card" id="globalCard">
+          <h3>&#x1F30D; Global caption</h3>
+          <p id="globalCaption"></p>
+          <div style="margin-top:10px">
+            <span class="agent-tag">CONTROL AGENT</span>
+            <p id="controlAgent" style="margin-top:4px"></p>
+          </div>
+        </div>
+
+        <div id="segmentsList"></div>
+
+        <div class="empty-right" id="emptyRight">
+          <div class="empty-right-icon">&#x1F4CA;</div>
+          <div class="empty-right-text">Pick any record on the left to inspect its captions</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">Parsing CSV...</div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+const SEG_COLORS = ['#667eea','#e74c3c','#27ae60','#f39c12','#9b59b6','#1abc9c','#e67e22','#2980b9'];
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+// Where to auto-load the demo CSV from (relative path inside the repo).
+// Override with ?csv=your/path.csv
+const DEFAULT_DEMO_CSV = 'data/demo.csv';
+
+let csvSource = null;          // File | string (URL)
+let csvSourceLabel = '';       // Display label
+let totalRows = 0;
+let records = [];
+let filtered = [];
+let selIdx = -1;
+let caption = null;
+let segIdx = -1;
+let rafId = null;
+
+const video = $('#videoPlayer');
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast-msg ${type}`;
+  el.textContent = msg;
+  $('#toastWrap').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 2500);
+}
+
+function fmtTime(s) {
+  if (!s || isNaN(s)) return '0:00.0';
+  return `${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,'0')}`;
+}
+
+function segColor(i) { return SEG_COLORS[i % SEG_COLORS.length]; }
+
+function showLoading(t) { $('#loadingText').textContent = t; $('#loadingOverlay').classList.add('visible'); }
+function hideLoading() { $('#loadingOverlay').classList.remove('visible'); }
+
+function extractName(url) {
+  try { const p = new URL(url, window.location.href).pathname.split('/').filter(Boolean); return p[p.length-1] || url.slice(0,40); }
+  catch { return url?.slice(0,40) || '-'; }
+}
+
+// Upgrade bare http:// URLs to https:// when served over https (prevents mixed-content blocking).
+function normalizeVideoUrl(url) {
+  if (!url) return url;
+  if (window.location.protocol === 'https:' && url.startsWith('http://')) {
+    return 'https://' + url.slice(7);
+  }
+  return url;
+}
+
+// Resolve a video URL. If it's a relative path like "videos/foo.mp4",
+// resolve it against the page origin so local bundled clips work out of the box.
+function resolveVideoUrl(url) {
+  if (!url) return '';
+  url = url.trim();
+  if (/^(https?:|blob:|data:|file:)/i.test(url) || url.startsWith('//')) {
+    return normalizeVideoUrl(url);
+  }
+  try { return new URL(url, window.location.href).href; }
+  catch { return url; }
+}
+
+// ── Data Panel Toggle ──
+const dataPanel = $('#dataPanel');
+const btnToggle = $('#btnToggleData');
+
+btnToggle.addEventListener('click', () => {
+  const open = dataPanel.classList.toggle('open');
+  btnToggle.classList.toggle('active', open);
+});
+
+function collapsePanel() {
+  dataPanel.classList.remove('open');
+  btnToggle.classList.remove('active');
+}
+
+// ── Demo-zone / Upload fallback ──
+const demoZone = $('#demoZone');
+const uploadZone = $('#uploadZone');
+const fileInput = $('#fileInput');
+
+function setDemoStatus(state, title, htmlDesc) {
+  demoZone.classList.remove('loaded', 'error');
+  if (state) demoZone.classList.add(state);
+  $('#demoTitle').textContent = title;
+  $('#demoDesc').innerHTML = htmlDesc;
+}
+
+uploadZone.addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleCSV(e.target.files[0], e.target.files[0].name); });
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag-over'); if (e.dataTransfer.files[0]) handleCSV(e.dataTransfer.files[0], e.dataTransfer.files[0].name); });
+
+// Count total rows of a CSV source (File or URL-string). Papaparse supports both.
+function countCSV(source, label, onDone) {
+  showLoading('Counting CSV lines...');
+  let c = 0;
+  const baseOpts = {
+    header: true,
+    step: () => c++,
+    complete: () => {
+      totalRows = c;
+      hideLoading();
+      $('#configInfo').textContent = `total ${totalRows} lines`;
+      $('#btnLoad').disabled = false;
+      toast(`${label} · ${totalRows} lines`, 'success');
+      if (onDone) onDone();
+    },
+    error: err => {
+      hideLoading();
+      toast('CSV parsing failed: ' + err.message, 'error');
+      setDemoStatus('error', 'Demo load failed', `Could not parse <code>${label}</code>: ${err.message}`);
+    }
+  };
+  if (typeof source === 'string') {
+    Papa.parse(source, Object.assign({ download: true }, baseOpts));
+  } else {
+    Papa.parse(source, baseOpts);
+  }
+}
+
+function handleCSV(source, label) {
+  csvSource = source;
+  csvSourceLabel = label;
+  if (source instanceof File) {
+    setDemoStatus(null, 'Custom CSV', `Using uploaded file <code>${label}</code>`);
+  }
+  countCSV(source, label, () => loadRecords());
+}
+
+// ── Load Records ──
+$('#btnLoad').addEventListener('click', loadRecords);
+
+function loadRecords() {
+  if (!csvSource) return;
+  const start = Math.max(1, parseInt($('#startRow').value) || 1);
+  const batch = Math.min(500, Math.max(1, parseInt($('#batchSize').value) || 200));
+  showLoading(`loading ${start}-${start+batch-1} lines...`);
+  records = [];
+  let row = 0, vKey = null, cKey = null;
+  const baseOpts = {
+    header: true,
+    step: (r, parser) => {
+      row++;
+      if (row === 1) {
+        const f = Object.keys(r.data);
+        vKey = f.find(k => k.toLowerCase().replace(/[_\s-]/g,'') === 'videourl')
+            || f.find(k => k.toLowerCase().includes('video') && k.toLowerCase().includes('url'))
+            || f.find(k => k.toLowerCase() === 'video_url');
+        cKey = f.find(k => k.toLowerCase() === 'caption_result')
+            || f.find(k => k.toLowerCase() === 'caption')
+            || f.find(k => k.toLowerCase().includes('caption'));
+        if (!vKey || !cKey) { parser.abort(); hideLoading(); toast(`Missing video_url/caption field. Column: ${f.join(', ')}`, 'error'); return; }
+      }
+      if (row >= start && row < start + batch) {
+        const url = r.data[vKey] || '', raw = r.data[cKey] || '';
+        let preview = '';
+        try { let p = JSON.parse(raw); if (Array.isArray(p)&&p[0]) p=p[0]; preview = p.global_caption?.slice(0,50) || p.segments?.[0]?.action_label || ''; } catch { preview = raw.slice(0,50); }
+        const filename = r.data.filename || r.data.id || '';
+        records.push({ row: row, url, raw, preview, name: filename || extractName(url) });
+      }
+      if (row >= start + batch) parser.abort();
+    },
+    complete: () => {
+      hideLoading();
+      filtered = [...records];
+      selIdx = -1;
+      renderList();
+      $('#dpStats').textContent = `${start}-${Math.min(start+batch-1,totalRows)} / ${totalRows}`;
+      $('#btnPrevPage').disabled = start <= 1;
+      $('#btnNextPage').disabled = start + batch > totalRows;
+      toast(`loaded ${records.length} lines`, 'success');
+      if (records.length && selIdx < 0) selectRecord(0);
+    },
+    error: () => { hideLoading(); toast('loaded failed', 'error'); }
+  };
+  if (typeof csvSource === 'string') {
+    Papa.parse(csvSource, Object.assign({ download: true }, baseOpts));
+  } else {
+    Papa.parse(csvSource, baseOpts);
+  }
+}
+
+$('#btnPrevPage').addEventListener('click', () => { const b=parseInt($('#batchSize').value)||200, c=parseInt($('#startRow').value)||1; $('#startRow').value=Math.max(1,c-b); loadRecords(); });
+$('#btnNextPage').addEventListener('click', () => { const b=parseInt($('#batchSize').value)||200, c=parseInt($('#startRow').value)||1; if(c+b<=totalRows){$('#startRow').value=c+b; loadRecords();} });
+
+$('#searchInput').addEventListener('input', () => {
+  const q = $('#searchInput').value.trim().toLowerCase();
+  filtered = q ? records.filter(r => r.url.toLowerCase().includes(q) || r.preview.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || String(r.row).includes(q)) : [...records];
+  renderList();
+});
+
+function renderList() {
+  const el = $('#recordScroll');
+  if (!filtered.length) { el.innerHTML = '<div class="dp-empty">No matching records</div>'; return; }
+  el.innerHTML = '';
+  filtered.forEach((r, i) => {
+    const d = document.createElement('div');
+    d.className = 'rec-chip' + (i === selIdx ? ' active' : '');
+    d.dataset.idx = i;
+    d.innerHTML = `<span class="rec-num">${r.row}</span><span class="rec-name">${r.name}</span>`;
+    d.addEventListener('click', () => selectRecord(i));
+    el.appendChild(d);
+  });
+}
+
+// ── Select Record ──
+function selectRecord(idx) {
+  if (idx < 0 || idx >= filtered.length) return;
+  selIdx = idx;
+  const rec = filtered[idx];
+
+  $$('.rec-chip').forEach((e,i) => e.classList.toggle('active', i===idx));
+
+  $('#curRecordInfo').innerHTML = `<strong>#${rec.row}</strong> — ${rec.name}`;
+  $('#videoPlaceholder').style.display = 'none';
+  video.style.display = 'block';
+  video.src = resolveVideoUrl(rec.url);
+  video.load();
+  $('#videoError').style.display = 'none';
+  $('#emptyRight').style.display = 'none';
+
+  try { let p = JSON.parse(rec.raw); if (Array.isArray(p)&&p[0]) p=p[0]; caption=p; } catch { caption=null; }
+  segIdx = -1;
+  renderCaption();
+  renderTimeline();
+  startRAF();
+  updateNav();
+  $('#rightScroll').scrollTop = 0;
+
+  collapsePanel();
+}
+
+function updateNav() {
+  $('#btnPrev').disabled = selIdx <= 0;
+  $('#btnNext').disabled = selIdx >= filtered.length - 1;
+}
+
+$('#btnPrev').addEventListener('click', () => { if (selIdx > 0) selectRecord(selIdx - 1); });
+$('#btnNext').addEventListener('click', () => { if (selIdx < filtered.length - 1) selectRecord(selIdx + 1); });
+
+video.addEventListener('loadedmetadata', () => { $('#durTime').textContent = fmtTime(video.duration); renderTimeline(); });
+video.addEventListener('error', () => { $('#videoError').style.display = 'block'; });
+
+// ── Render Caption ──
+function renderCaption() {
+  const gc = $('#globalCard'), list = $('#segmentsList');
+  if (!caption) { gc.classList.remove('visible'); list.innerHTML = '<div style="text-align:center;padding:30px;color:#bbb;font-size:13px;">Caption missing or format error</div>'; return; }
+  gc.classList.add('visible');
+  $('#globalCaption').textContent = caption.global_caption || '';
+  $('#controlAgent').textContent = caption.control_agent || '';
+  list.innerHTML = '';
+  (caption.segments||[]).forEach((seg, i) => {
+    const s=parseFloat(seg.start_time), e=parseFloat(seg.end_time);
+    const div = document.createElement('div');
+    div.className = 'seg-item'; div.id = `seg-${i}`;
+    let cap = '';
+    if (seg.caption) {
+      const f = [];
+      if (seg.caption.caption_abs) f.push(`<p><strong>caption_abs：</strong>${seg.caption.caption_abs}</p>`);
+      if (seg.caption.caption_delta) f.push(`<p><strong>caption_delta：</strong>${seg.caption.caption_delta}</p>`);
+      if (seg.caption.end_state) f.push(`<p><strong>end_state：</strong>${seg.caption.end_state}</p>`);
+      if (f.length) cap = `<div class="seg-caption-box">${f.join('')}</div>`;
+    }
+    div.innerHTML = `<div class="seg-head"><span class="seg-id" style="color:${segColor(i)}">Segment #${seg.segment_id||i+1}</span><span class="seg-time-badge">${fmtTime(s)} — ${fmtTime(e)}</span></div>${seg.action_label?`<div class="seg-action" style="background:${segColor(i)}">${seg.action_label}</div>`:''}${cap}`;
+    div.addEventListener('click', () => { video.currentTime = s; });
+    list.appendChild(div);
+  });
+}
+
+// ── Timeline ──
+function renderTimeline() {
+  const box=$('#timelineBox'), tl=$('#timeline');
+  if (!caption?.segments?.length) { box.classList.remove('visible'); return; }
+  box.classList.add('visible');
+  const segs=caption.segments, dur=video.duration||Math.max(...segs.map(s=>parseFloat(s.end_time)))||1;
+  const ptr=$('#tlPointer'); tl.innerHTML=''; tl.appendChild(ptr);
+  segs.forEach((seg,i) => {
+    const s=parseFloat(seg.start_time), e=parseFloat(seg.end_time);
+    const el=document.createElement('div');
+    el.className='tl-seg'; el.id=`tl-seg-${i}`;
+    el.style.left=(s/dur*100)+'%'; el.style.width=((e-s)/dur*100)+'%';
+    el.style.background=segColor(i); el.textContent=`#${seg.segment_id||i+1}`;
+    el.addEventListener('click',ev=>{ev.stopPropagation();video.currentTime=s;});
+    tl.appendChild(el);
+  });
+  tl.onclick = e => { if(e.target===tl){const r=tl.getBoundingClientRect();video.currentTime=((e.clientX-r.left)/r.width)*dur;} };
+  const lg=$('#tlLegends'); lg.innerHTML='';
+  segs.forEach((seg,i) => {
+    const el=document.createElement('div');
+    el.className='tl-leg'; el.dataset.index=i;
+    el.innerHTML=`<span class="tl-dot" style="background:${segColor(i)}"></span>#${seg.segment_id||i+1} ${seg.action_label||''}`;
+    el.addEventListener('click',()=>{video.currentTime=parseFloat(seg.start_time);$(`#seg-${i}`)?.scrollIntoView({behavior:'smooth',block:'center'});});
+    lg.appendChild(el);
+  });
+}
+
+// ── RAF Sync ──
+function rafLoop() {
+  if (!caption||!video.duration) { rafId=requestAnimationFrame(rafLoop); return; }
+  const t=video.currentTime, dur=video.duration;
+  $('#tlPointer').style.left=(t/dur*100)+'%';
+  $('#curTime').textContent=fmtTime(t);
+  let ni=-1;
+  (caption.segments||[]).forEach((seg,i)=>{if(t>=parseFloat(seg.start_time)&&t<parseFloat(seg.end_time))ni=i;});
+  if (ni!==segIdx) {
+    if (segIdx>=0) { $(`#seg-${segIdx}`)?.classList.remove('active'); $(`#tl-seg-${segIdx}`)?.classList.remove('active'); $(`.tl-leg[data-index="${segIdx}"]`)?.classList.remove('active'); }
+    segIdx=ni;
+    if (segIdx>=0) {
+      const el=$(`#seg-${segIdx}`);
+      if(el){el.classList.add('active');el.scrollIntoView({behavior:'smooth',block:'center'});}
+      $(`#tl-seg-${segIdx}`)?.classList.add('active');
+      $(`.tl-leg[data-index="${segIdx}"]`)?.classList.add('active');
+    }
+  }
+  rafId=requestAnimationFrame(rafLoop);
+}
+
+function startRAF() { if(rafId) cancelAnimationFrame(rafId); rafLoop(); }
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {
+  if (e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT') return;
+  if (e.code==='Space') { e.preventDefault(); video.paused?video.play():video.pause(); }
+  if (e.code==='ArrowLeft'&&!e.shiftKey) { e.preventDefault(); video.currentTime=Math.max(0,video.currentTime-2); }
+  if (e.code==='ArrowRight'&&!e.shiftKey) { e.preventDefault(); video.currentTime=Math.min(video.duration||0,video.currentTime+2); }
+  if (e.code==='ArrowUp'&&e.shiftKey) { e.preventDefault(); if(selIdx>0) selectRecord(selIdx-1); }
+  if (e.code==='ArrowDown'&&e.shiftKey) { e.preventDefault(); if(selIdx<filtered.length-1) selectRecord(selIdx+1); }
+  if (e.code==='KeyD'&&(e.metaKey||e.ctrlKey)) { e.preventDefault(); btnToggle.click(); }
+});
+
+window.addEventListener('beforeunload', () => { if(rafId) cancelAnimationFrame(rafId); });
+
+// ── Auto-load demo CSV on page load ──
+async function autoLoadDemo() {
+  const params = new URLSearchParams(window.location.search);
+  const csvPath = params.get('csv') || DEFAULT_DEMO_CSV;
+  $('#demoPath').textContent = csvPath;
+  setDemoStatus(null, 'Loading demo…', `Fetching <code>${csvPath}</code> …`);
+  try {
+    const head = await fetch(csvPath, { method: 'HEAD' });
+    if (!head.ok) throw new Error('HTTP ' + head.status);
+    const size = head.headers.get('content-length');
+    const niceSize = size ? (Number(size) > 1e6 ? (Number(size)/1e6).toFixed(1)+' MB' : Math.ceil(Number(size)/1024)+' KB') : '';
+    csvSource = csvPath;
+    csvSourceLabel = csvPath.split('/').pop() || csvPath;
+    setDemoStatus('loaded', 'Demo loaded', `Source: <code>${csvPath}</code>${niceSize ? ' · '+niceSize : ''}<br>Pick a record on the right to play it.`);
+    countCSV(csvPath, csvSourceLabel, () => loadRecords());
+  } catch (err) {
+    setDemoStatus('error', 'Demo not found',
+      `Could not load <code>${csvPath}</code> (${err.message}).<br>` +
+      `Place a CSV at that path, or drop any CSV on “Use custom CSV” below.`);
+    $('#curRecordInfo').textContent = 'No demo data available';
+    $('#recordScroll').innerHTML = '<div class="dp-empty">Drop a CSV below or add one to <code>data/</code></div>';
+    $('#configInfo').textContent = 'Waiting for CSV…';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', autoLoadDemo);
+</script>
+</body>
+</html>

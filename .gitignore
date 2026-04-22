@@ -1,0 +1,13 @@
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+node_modules/
+
+# mp4s live on GitHub Releases, not in the repo (see README → "Hosting
+# videos on GitHub Releases"). The release upload script puts them there
+# automatically and rewrites data/demo.csv to point at the release assets.
+videos/*.mp4
